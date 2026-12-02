@@ -11,6 +11,8 @@ public class GameManager : MonoBehaviour
     public float timer = 120f;
     public int score = 0;
 
+    public float elapsedTime = 0f;
+
     public float freezeDuration = 2f;
 
     public AudioClip hitSound;
@@ -21,6 +23,11 @@ public class GameManager : MonoBehaviour
     public string musicTag = "BackgroundMusic";
 
     private bool isRestarting;
+
+    private bool isGameOver;
+    private bool isFinished;
+    public bool IsBusy => isRestarting || isGameOver || isFinished;
+    public int PotentialScore => Mathf.RoundToInt((timer * 0.5f) * playerLives);
 
     //ui elements = Live Counter, timer, score, level text, objective indicator
     // DOtween menu = logo zoom in & out loop
@@ -44,9 +51,10 @@ public class GameManager : MonoBehaviour
 
     private void Update()
     {
-        if (isRestarting) return;
+        if (IsBusy) return;
 
         timer -= Time.deltaTime;
+        elapsedTime += Time.deltaTime;
 
         if (timer <= 0f)
         {
@@ -58,12 +66,26 @@ public class GameManager : MonoBehaviour
     public int CalculateScore()
     {
         score = Mathf.RoundToInt((timer * 0.5f) * playerLives);
+        isFinished = true;
         return score;
+    }
+
+    public void CompleteLevel()
+    {
+        if (!isFinished) CalculateScore();
+        EndScreenUI.Instance.ShowResults(playerLives, elapsedTime, score);
+    }
+
+    public static void EndRun()
+    {
+        if (Instance == null) return;
+        Destroy(Instance.gameObject);
+        Instance = null;
     }
 
     public void PlayerHit()
     {
-        if (isRestarting) return;
+        if (IsBusy) return;
         StartCoroutine(PlayerHitRoutine());
     }
 
@@ -85,7 +107,7 @@ public class GameManager : MonoBehaviour
         playerLives--;
 
         StopBackgroundMusic();
-        if (hitSound != null) audioSource.PlayOneShot(hitSound, hitSoundVolume);
+        if (hitSound != null) audioSource.PlayOneShot(hitSound, hitSoundVolume * VolumeSettings.Sfx);
 
         Time.timeScale = 0f;
         yield return new WaitForSecondsRealtime(freezeDuration);
@@ -93,9 +115,8 @@ public class GameManager : MonoBehaviour
 
         if (playerLives <= 0)
         {
-            Instance = null;
-            Destroy(gameObject);
-            SceneManager.LoadScene("Menu");
+            isGameOver = true;
+            EndScreenUI.Instance.ShowGameOver();
             yield break;
         }
 
